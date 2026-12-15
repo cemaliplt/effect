@@ -31,7 +31,7 @@ it("reports sanitized assertion diffs, caller frames and property replays", asyn
       "--no-color",
       "assertions.ts"
     ], {
-      cwd: join(import.meta.dirname, "fixtures"),
+      cwd: new URL("./fixtures/", import.meta.url),
       env: { ...process.env, ASSERT_FIXTURE_VALUE: secret },
       encoding: "utf8",
       timeout: 30_000
