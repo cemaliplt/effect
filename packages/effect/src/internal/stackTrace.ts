@@ -1,50 +1,4 @@
-/**
- * Native stack capture and safe manipulation of `Error.stackTraceLimit` in environments
- * where intrinsics may be frozen (e.g., SES / hardened JavaScript or
- * deterministic sandboxes such as Temporal). When the property is non-writable,
- * mutating it throws, so all manipulation here degrades to a best-effort,
- * silent no-op.
- *
- * Callers that select frames by line number construct their errors inline
- * so the frame offsets stay unchanged.
- *
- * @internal
- */
-interface ErrorWithStackTraceLimit {
-  stackTraceLimit?: number | undefined
-}
-
-/**
- * Get the current `Error.stackTraceLimit` value.
- * Returns `undefined` if the property doesn't exist.
- *
- * @internal
- */
-export const getStackTraceLimit = (): number | undefined => {
-  try {
-    return (Error as ErrorWithStackTraceLimit).stackTraceLimit
-  } catch {
-    // Disable optional capture when the host denies access to the limit.
-    return 0
-  }
-}
-
-/**
- * Safely set `Error.stackTraceLimit` if possible, otherwise no-op.
- *
- * Accepts `undefined` so a value read via {@link getStackTraceLimit} can be
- * restored faithfully.
- *
- * @internal
- */
-export const setStackTraceLimit = (value: number | undefined): void => {
-  try {
-    // Reflect.set also handles a limit frozen after module initialization.
-    Reflect.set(Error, "stackTraceLimit", value)
-  } catch {
-    // A host-provided setter may throw.
-  }
-}
+import { getStackTraceLimit } from "./stackTraceLimit.ts"
 
 /** @internal */
 export type CallSite = Pick<Error, "stack">
@@ -83,7 +37,7 @@ export const stackHeader = (name: string, message: string): string => `${name}: 
 
 // Strip only a known header. Headerless stacks start with a real frame.
 /** @internal */
-export const stripHeader = (stack: string, header: string): string | undefined => {
+const stripHeader = (stack: string, header: string): string | undefined => {
   if (!stack.startsWith(header)) return undefined
   const end = header.length
   if (stack.length === end) return ""
@@ -98,25 +52,6 @@ export const frames = (site: CallSite, name = "Error", message = ""): string => 
   if (!stack) return ""
   const header = message ? `${name}: ${message}` : name
   return stripHeader(stack, header) ?? stripHeader(stack, stackHeader(name, message)) ?? "\n" + stack
-}
-
-// frames always prefixes the first frame with a newline, even on engines
-// that omit the Error header. Callers count frames starting at one.
-/** @internal */
-export const stackLine = (site: CallSite, index: number): string | undefined =>
-  frames(site).split("\n", index + 1)[index]
-
-/** Defer native stack formatting until a tracing frame is requested. @internal */
-export const lazyFrame = (site: CallSite, index: number): () => string | undefined => {
-  let cache: string | undefined
-  let pending: CallSite | undefined = site
-  return () => {
-    if (pending !== undefined) {
-      cache = stackLine(pending, index)?.trim()
-      pending = undefined
-    }
-    return cache
-  }
 }
 
 /** @internal */
