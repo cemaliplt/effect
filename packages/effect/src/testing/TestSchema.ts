@@ -9,12 +9,12 @@
  *
  * Methods with an `Effect` suffix return lazy assertions that use the calling
  * fiber's services. The Promise-returning methods can be used with any test
- * runner.
+ * runner. Assertion failures use `Assert.AssertionError`.
  *
  * @stability unstable
  * @since 4.0.0
  */
-import * as assert from "node:assert"
+import { isDeepStrictEqual } from "node:util"
 import * as Arbitrary from "../Arbitrary.ts"
 import * as Cause from "../Cause.ts"
 import type * as Context from "../Context.ts"
@@ -28,10 +28,15 @@ import * as Schema from "../Schema.ts"
 import * as SchemaAST from "../SchemaAST.ts"
 import * as SchemaIssue from "../SchemaIssue.ts"
 import * as SchemaParser from "../SchemaParser.ts"
+import * as Assert from "./Assert.ts"
+
+const deepStrictEqual = Assert.helper((actual: unknown, expected: unknown) =>
+  Assert.equals(actual, expected, { equivalence: isDeepStrictEqual })
+)
 
 function assertPropertyPassed<A, E>(result: Arbitrary.CheckResult<A, E>): void {
   const failure = Arbitrary.formatCheckFailure(result)
-  if (failure !== undefined) assert.fail(failure)
+  if (failure !== undefined) Assert.fail(failure)
 }
 
 const schemaResult = Effect.fnUntraced(function*<A, R>(
@@ -57,7 +62,7 @@ const assertResult = Effect.fnUntraced(function*<A, R>(
   expected: Result.Result<A, string>
 ) {
   const result = yield* schemaResult(parse())
-  assert.deepStrictEqual(result, expected)
+  deepStrictEqual(result, expected)
 })
 
 /**
@@ -100,7 +105,8 @@ export class Asserts<S extends Schema.Constraint> {
    *
    * **Details**
    *
-   * `ast.fields.equals(a, b)` compares struct field ASTs via `assert.deepStrictEqual`. `ast.elements.equals(a, b)` compares tuple element ASTs via `assert.deepStrictEqual`.
+   * `ast.fields.equals` and `ast.elements.equals` compare struct field and tuple
+   * element ASTs using Node's deep strict comparison rules.
    *
    * **Example** (Comparing struct fields)
    *
@@ -132,7 +138,7 @@ export class Asserts<S extends Schema.Constraint> {
        * @stability unstable
        */
       equals: (a: Schema.Struct.Fields, b: Schema.Struct.Fields) => {
-        assert.deepStrictEqual(
+        deepStrictEqual(
           Object.fromEntries(InternalRecord.ownEnumerableKeys(a).map((key) => [key, SchemaAST.getAST(a[key])])),
           Object.fromEntries(InternalRecord.ownEnumerableKeys(b).map((key) => [key, SchemaAST.getAST(b[key])]))
         )
@@ -150,7 +156,7 @@ export class Asserts<S extends Schema.Constraint> {
        * @stability unstable
        */
       equals: (a: Schema.Tuple.Elements, b: Schema.Tuple.Elements) => {
-        assert.deepStrictEqual(a.map(SchemaAST.getAST), b.map(SchemaAST.getAST))
+        deepStrictEqual(a.map(SchemaAST.getAST), b.map(SchemaAST.getAST))
       }
     }
   } as const
@@ -451,7 +457,7 @@ export class Asserts<S extends Schema.Constraint> {
  *
  * `succeed` and `fail` return Promises. `succeedEffect` and `failEffect` return lazy
  * effects that preserve required decoding services. All assertions use
- * `assert.deepStrictEqual` internally. With one argument, success assertions
+ * Node's deep strict comparison rules. With one argument, success assertions
  * compare the output to the input; with two, they compare it to `expected`.
  * Failure assertions compare the formatted schema issue to `message`.
  * `provide(key, impl)` returns a new `Decoding` with the service injected.
@@ -649,7 +655,7 @@ export class Decoding<S extends Schema.Constraint> {
  *
  * `succeed` and `fail` return Promises. `succeedEffect` and `failEffect` return lazy
  * effects that preserve required encoding services. All assertions use
- * `assert.deepStrictEqual` internally. With one argument, success assertions
+ * Node's deep strict comparison rules. With one argument, success assertions
  * compare the output to the input; with two, they compare it to `expected`.
  * Failure assertions compare the formatted schema issue to `message`.
  * `provide(key, impl)` returns a new `Encoding` with the service injected.

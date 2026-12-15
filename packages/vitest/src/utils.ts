@@ -1,23 +1,17 @@
 /**
- * Provides assertion helpers used by `@effect/vitest` tests.
- *
- * This module defines small assertion functions built on Node's `assert`,
- * Vitest's instance checks, and Effect's equality support. The helpers cover
- * basic equality, thrown errors, defined and undefined values, strings, regular
- * expressions, class instances, `Option`, `Result`, and `Exit`. Most helpers are
- * synchronous; `throwsAsync` handles rejected promises.
+ * Compatibility helpers for existing `@effect/vitest` tests. The assertion
+ * helpers delegate to `Assert`. Option, Result and Exit payloads use Effect
+ * equality. The deep equality helpers retain Node's comparison rules.
  *
  * @stability unstable
  * @since 4.0.0
  */
 import type * as Cause from "effect/Cause"
-import * as Equal from "effect/Equal"
-import * as Exit from "effect/Exit"
-import * as Option from "effect/Option"
-import * as Predicate from "effect/Predicate"
-import * as Result from "effect/Result"
-import * as assert from "node:assert"
-import { assert as vassert } from "vitest"
+import type * as Exit from "effect/Exit"
+import type * as Option from "effect/Option"
+import type * as Result from "effect/Result"
+import * as Assert from "effect/testing/Assert"
+import { isDeepStrictEqual } from "node:util"
 
 // ----------------------------
 // Primitives
@@ -26,83 +20,71 @@ import { assert as vassert } from "vitest"
 /**
  * Fails the current test with the provided error message.
  *
+ * @deprecated Use `Assert.fail` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function fail(message: string) {
-  assert.fail(message)
-}
+export const fail: (message: string) => void = Assert.fail
 
 /**
- * Asserts that `actual` is deeply strictly equal to `expected` using Node's `assert.deepStrictEqual`.
+ * Asserts that `actual` is deeply strictly equal to `expected` using Node's deep strict comparison rules.
  *
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function deepStrictEqual<A>(actual: A, expected: A, message?: string, ..._: Array<never>) {
-  if (message !== undefined) {
-    assert.deepStrictEqual(actual, expected, message)
-  } else {
-    assert.deepStrictEqual(actual, expected)
-  }
-}
+export const deepStrictEqual = Assert.helper(
+  <A>(actual: A, expected: A, message?: string, ..._: Array<never>) =>
+    Assert.equals(actual, expected, { equivalence: isDeepStrictEqual, message })
+)
 
 /**
- * Asserts that `actual` is not deeply strictly equal to `expected` using Node's `assert.notDeepStrictEqual`.
+ * Asserts that `actual` is not deeply strictly equal to `expected` using Node's deep strict comparison rules.
  *
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function notDeepStrictEqual<A>(actual: A, expected: A, message?: string, ..._: Array<never>) {
-  if (message !== undefined) {
-    assert.notDeepStrictEqual(actual, expected, message)
-  } else {
-    assert.notDeepStrictEqual(actual, expected)
-  }
-}
+export const notDeepStrictEqual = Assert.helper(
+  <A>(actual: A, expected: A, message?: string, ..._: Array<never>) =>
+    Assert.notEquals(actual, expected, { equivalence: isDeepStrictEqual, message })
+)
 
 /**
- * Asserts that `actual` is strictly equal to `expected` using Node's `assert.strictEqual`.
+ * Asserts that `actual` is strictly equal to `expected` using `Object.is`.
  *
+ * @deprecated Use `Assert.strictEquals` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function strictEqual<A>(actual: A, expected: A, message?: string, ..._: Array<never>) {
-  if (message !== undefined) {
-    assert.strictEqual(actual, expected, message)
-  } else {
-    assert.strictEqual(actual, expected)
-  }
-}
+export const strictEqual: <A>(actual: A, expected: A, message?: string, ...rest: Array<never>) => void =
+  Assert.strictEquals
 
 /**
  * Asserts that `actual` is equal to `expected` using the `Equal.equals` trait.
  *
+ * @deprecated Use `Assert.equals` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertEquals<A>(actual: A, expected: A, message?: string, ..._: Array<never>) {
-  if (!Equal.equals(actual, expected)) {
-    deepStrictEqual(actual, expected, message) // show diff
-    fail(message ?? "Expected values to be Equal.equals")
-  }
-}
+export const assertEquals: <A>(actual: A, expected: A, message?: string, ...rest: Array<never>) => void = Assert.equals
 
 /**
  * Asserts that `thunk` does not throw an error.
  *
+ * @deprecated Use `Assert.doesNotThrow` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function doesNotThrow(thunk: () => void, message?: string, ..._: Array<never>) {
-  assert.doesNotThrow(thunk, message)
-}
+export const doesNotThrow = Assert.helper((thunk: () => void, message?: string, ..._: Array<never>) => {
+  Assert.doesNotThrow(() => {
+    thunk()
+  }, message)
+})
 
 // ----------------------------
 // Derived
@@ -111,120 +93,105 @@ export function doesNotThrow(thunk: () => void, message?: string, ..._: Array<ne
 /**
  * Asserts that `value` is an instance of `constructor`.
  *
+ * @deprecated Use `Assert.instanceOf` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertInstanceOf<C extends abstract new(...args: any) => any>(
+export const assertInstanceOf: <C extends abstract new(...args: any) => any>(
   value: unknown,
   constructor: C,
   message?: string,
-  ..._: Array<never>
-): asserts value is InstanceType<C> {
-  vassert.instanceOf(value, constructor as any, message)
-}
+  ...rest: Array<never>
+) => asserts value is InstanceType<C> = Assert.instanceOf
 
 /**
  * Asserts that `self` is `true`.
  *
+ * @deprecated Use `Assert.isTrue` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertTrue(self: unknown, message?: string, ..._: Array<never>): asserts self {
-  strictEqual(self, true, message)
-}
+export const assertTrue: (self: unknown, message?: string, ...rest: Array<never>) => asserts self = Assert.isTrue
 
 /**
  * Asserts that `self` is `false`.
  *
+ * @deprecated Use `Assert.isFalse` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertFalse(self: boolean, message?: string, ..._: Array<never>) {
-  strictEqual(self, false, message)
-}
+export const assertFalse: (self: boolean, message?: string, ...rest: Array<never>) => void = Assert.isFalse
 
 /**
  * Asserts that `actual` includes `expected`.
  *
+ * @deprecated Use `Assert.includes` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertInclude(actual: string | undefined, expected: string, ..._: Array<never>) {
-  if (typeof expected === "string") {
-    if (!actual?.includes(expected)) {
-      fail(`Expected\n\n${actual}\n\nto include\n\n${expected}`)
-    }
-  }
-}
+export const assertInclude = Assert.helper((actual: string | undefined, expected: string, ..._: Array<never>) => {
+  Assert.defined(actual)
+  Assert.includes(actual, expected)
+})
 
 /**
- * Asserts that `actual` matches `regExp`.
+ * Asserts that `actual` matches `regExp`, searching from index zero without changing `lastIndex`.
  *
+ * @deprecated Use `Assert.match` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertMatch(actual: string, regExp: RegExp, ..._: Array<never>) {
-  if (!regExp.test(actual)) {
-    fail(`Expected\n\n${actual}\n\nto match\n\n${regExp}`)
-  }
+export const assertMatch = Assert.helper((actual: string, regExp: RegExp, ..._: Array<never>) => {
+  Assert.match(actual, regExp)
+})
+
+type ExpectedError = Error | ((u: unknown) => undefined)
+
+// An expected Error instance historically compared by Node deep equality,
+// including its message, cause and enumerable fields.
+const validator = (expected: ExpectedError | undefined) => (actual: unknown): void => {
+  if (typeof expected === "function") return expected(actual)
+  if (expected !== undefined) deepStrictEqual(actual, expected)
 }
 
 /**
  * Asserts that `thunk` throws, optionally checking the thrown value against an expected `Error` or validation function.
  *
+ * @deprecated Use `Assert.throws` from `@effect/vitest` with an error class, instance or validator.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function throws(thunk: () => void, error?: Error | ((u: unknown) => undefined), ..._: Array<never>) {
-  try {
-    thunk()
-  } catch (e) {
-    if (error !== undefined) {
-      if (Predicate.isFunction(error)) {
-        error(e)
-      } else if (error) {
-        deepStrictEqual(e, error)
-      } else {
-        throw e
-      }
-    }
-    return
-  }
-  fail("Expected to throw an error")
-}
+export const throws = Assert.helper((thunk: () => void, error?: ExpectedError, ..._: Array<never>) => {
+  Assert.throws(thunk, validator(error))
+})
 
 /**
  * Asserts that `thunk` throws or returns a rejected promise, optionally checking the failure value against an expected `Error` or validation function.
  *
+ * @deprecated Use `Assert.rejects` for rejections or `Assert.throws` for synchronous throws.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export async function throwsAsync(
-  thunk: () => Promise<void>,
-  error?: Error | ((u: unknown) => undefined),
-  ..._: Array<never>
-) {
-  try {
-    await thunk()
-  } catch (e) {
-    if (error !== undefined) {
-      if (Predicate.isFunction(error)) {
-        error(e)
-      } else {
-        deepStrictEqual(e, error)
-      }
+export const throwsAsync = Assert.helper(
+  async (thunk: () => Promise<void>, error?: ExpectedError, ..._: Array<never>) => {
+    // Validate the reason without returning it from an async function. Returning
+    // a thenable here would run it and potentially replace the original failure.
+    try {
+      await thunk()
+    } catch (reason) {
+      validator(error)(reason)
+      return
     }
-    return
+    Assert.fail("Expected to throw an error")
   }
-  fail("Expected to throw an error")
-}
+)
 
 // ----------------------------
 // Option
@@ -233,60 +200,53 @@ export async function throwsAsync(
 /**
  * Asserts that `option` is `None`.
  *
+ * @deprecated Use `Assert.isNone` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertNone<A>(option: Option.Option<A>, ..._: Array<never>): asserts option is Option.None<never> {
-  deepStrictEqual(option, Option.none())
-}
+export const assertNone: <A>(option: Option.Option<A>, ...rest: Array<never>) => asserts option is Option.None<never> =
+  Assert.isNone
 
 /**
  * Asserts that `a` is not `undefined`.
  *
+ * @deprecated Use `Assert.defined` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertDefined<A>(
+export const assertDefined: <A>(
   a: A | undefined,
-  ..._: Array<never>
-): asserts a is Exclude<A, undefined> {
-  if (a === undefined) {
-    fail("Expected value to be defined")
-  }
-}
+  ...rest: Array<never>
+) => asserts a is Exclude<A, undefined> = Assert.defined
 
 /**
  * Asserts that `a` is `undefined`.
  *
+ * @deprecated Use `Assert.isUndefined` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertUndefined<A>(
+export const assertUndefined: <A>(
   a: A | undefined,
-  ..._: Array<never>
-): asserts a is undefined {
-  if (a !== undefined) {
-    fail("Expected value to be undefined")
-  }
-}
+  ...rest: Array<never>
+) => asserts a is undefined = Assert.isUndefined
 
 /**
  * Asserts that `option` is `Some` and contains a value equal to `expected`.
  *
+ * @deprecated Use `Assert.some` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertSome<A>(
+export const assertSome: <A>(
   option: Option.Option<A>,
   expected: A,
-  ..._: Array<never>
-): asserts option is Option.Some<A> {
-  deepStrictEqual(option, Option.some(expected))
-}
+  ...rest: Array<never>
+) => asserts option is Option.Some<A> = Assert.some
 
 // ----------------------------
 // Result
@@ -295,32 +255,30 @@ export function assertSome<A>(
 /**
  * Asserts that `result` is `Success` and contains a value equal to `expected`.
  *
+ * @deprecated Use `Assert.success` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertSuccess<A, E>(
+export const assertSuccess: <A, E>(
   result: Result.Result<A, E>,
   expected: A,
-  ..._: Array<never>
-): asserts result is Result.Success<A, never> {
-  deepStrictEqual(result, Result.succeed(expected))
-}
+  ...rest: Array<never>
+) => asserts result is Result.Success<A, never> = Assert.success
 
 /**
  * Asserts that `result` is `Failure` and contains an error equal to `expected`.
  *
+ * @deprecated Use `Assert.failure` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertFailure<A, E>(
+export const assertFailure: <A, E>(
   result: Result.Result<A, E>,
   expected: E,
-  ..._: Array<never>
-): asserts result is Result.Failure<never, E> {
-  deepStrictEqual(result, Result.fail(expected))
-}
+  ...rest: Array<never>
+) => asserts result is Result.Failure<never, E> = Assert.failure
 
 // ----------------------------
 // Exit
@@ -329,29 +287,27 @@ export function assertFailure<A, E>(
 /**
  * Asserts that `exit` is a failure with a cause equal to `expected`.
  *
+ * @deprecated Use `Assert.exitFailure` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertExitFailure<A, E>(
+export const assertExitFailure: <A, E>(
   exit: Exit.Exit<A, E>,
   expected: Cause.Cause<E>,
-  ..._: Array<never>
-): asserts exit is Exit.Failure<never, E> {
-  deepStrictEqual(exit, Exit.failCause(expected))
-}
+  ...rest: Array<never>
+) => asserts exit is Exit.Failure<never, E> = Assert.exitFailure
 
 /**
  * Asserts that `exit` is a success with a value equal to `expected`.
  *
+ * @deprecated Use `Assert.exitSuccess` from `@effect/vitest`.
  * @stability unstable
  * @category testing
  * @since 4.0.0
  */
-export function assertExitSuccess<A, E>(
+export const assertExitSuccess: <A, E>(
   exit: Exit.Exit<A, E>,
   expected: A,
-  ..._: Array<never>
-): asserts exit is Exit.Success<A, never> {
-  deepStrictEqual(exit, Exit.succeed(expected))
-}
+  ...rest: Array<never>
+) => asserts exit is Exit.Success<A, never> = Assert.exitSuccess

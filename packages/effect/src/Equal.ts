@@ -16,6 +16,7 @@ import {
   addBackEdge,
   backEdges,
   byReferenceInstances,
+  equalityCache,
   getAllObjectKeys,
   hashCache,
   objectKind,
@@ -220,7 +221,7 @@ function compareObjects(self: object, that: object): boolean {
   if (prev === that) return true
   let known: WeakMap<object, boolean> | undefined
   if (!depth || prev !== undefined) {
-    known = results.get(self)
+    known = equalityCache.get(self)
     const cached = known?.get(that)
     if (cached !== undefined) return cached
   }
@@ -253,7 +254,7 @@ function compareObjects(self: object, that: object): boolean {
   if (depth && prev === undefined) {
     if (result) seen.set(self, that)
   } else {
-    if (!known) results.set(self, known = new WeakMap())
+    if (!known) equalityCache.set(self, known = new WeakMap())
     known.set(that, result)
   }
   return result
@@ -263,7 +264,6 @@ function compareObjects(self: object, that: object): boolean {
 const pathLeft: Array<object> = []
 const pathRight: Array<object> = []
 const seen = new Map<object, object>()
-const results = new WeakMap<object, WeakMap<object, boolean>>()
 
 function compareStructure(self: object, that: object): boolean {
   const selfHash = hashCache.get(self)

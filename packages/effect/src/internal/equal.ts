@@ -119,7 +119,27 @@ export const addBackEdge = (): void => {
 }
 
 /** @internal */
-export const hashCache = new WeakMap<object, number>()
+export let hashCache = new WeakMap<object, number>()
+
+/** @internal */
+export let equalityCache = new WeakMap<object, WeakMap<object, boolean>>()
+
+// A synchronous assertion can observe mutable test data. Isolate both caches
+// for the whole traversal, including recursive calls from Equal and Hash traits.
+// Identity hashes and by-reference registrations must remain shared.
+/** @internal */
+export const withFreshCaches = <A>(compare: () => A): A => {
+  const hashes = hashCache
+  const pairs = equalityCache
+  hashCache = new WeakMap()
+  equalityCache = new WeakMap()
+  try {
+    return compare()
+  } finally {
+    hashCache = hashes
+    equalityCache = pairs
+  }
+}
 
 // 32-bit MurmurHash3 finalizer.
 /** @internal */

@@ -14,12 +14,32 @@ import type * as V from "vitest"
 import * as internal from "./internal/internal.ts"
 
 /**
- * Re-exports the `vitest` API unchanged.
+ * Re-exports the Vitest API alongside the Effect test helpers.
  *
  * @stability unstable
  * @since 4.0.0
  */
 export * from "vitest"
+
+/**
+ * Standalone Effect assertions for plain and Effect tests. Failures carry the
+ * compared values and the caller's stack. These assertions do not increment
+ * Vitest's `expect` count.
+ *
+ * @stability unstable
+ * @category testing
+ * @since 4.3.0
+ */
+export * as Assert from "effect/testing/Assert"
+
+/**
+ * Registers a Vitest test with the same assertion reporting as {@link it}.
+ *
+ * @stability unstable
+ * @category testing
+ * @since 4.3.0
+ */
+export const test: typeof V.test = internal.test
 
 /**
  * Vitest test API without additional fixtures.

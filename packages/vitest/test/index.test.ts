@@ -21,12 +21,31 @@ it("throwsAsync fails when the promise resolves", async () => {
   await expect(testAssert.throwsAsync(() => Promise.resolve())).rejects.toThrow()
 })
 
-it("deepStrictEqual fails with the assertion diff when no message is given", () => {
-  expect(() => testAssert.deepStrictEqual({ a: 1 }, { a: 2 })).toThrow("Expected values to be strictly deep-equal")
+it("deepStrictEqual reports the values and the caller", () => {
+  const actual = { a: 1 }
+  const expected = { a: 2 }
+  testAssert.throws(() => {
+    testAssert.deepStrictEqual(actual, expected)
+  }, (error) => {
+    assert.instanceOf(error, Error)
+    assert.propertyVal(error, "_tag", "AssertionError")
+    assert.propertyVal(error, "operator", "equals")
+    assert.propertyVal(error, "actual", actual)
+    assert.propertyVal(error, "expected", expected)
+    const caller = error.stack?.split("\n").find((line) => line.trimStart().startsWith("at "))
+    assert.include(caller, "index.test.ts")
+  })
 })
 
-it("notDeepStrictEqual fails with the assertion message when no message is given", () => {
-  expect(() => testAssert.notDeepStrictEqual({ a: 1 }, { a: 1 })).toThrow("not to be strictly deep-equal")
+it("notDeepStrictEqual preserves the custom message", () => {
+  const actual = { a: 1 }
+  testAssert.throws(() => testAssert.notDeepStrictEqual(actual, { a: 1 }, "duplicate"), (error) => {
+    assert.instanceOf(error, Error)
+    assert.propertyVal(error, "_tag", "AssertionError")
+    assert.propertyVal(error, "operator", "notEquals")
+    assert.propertyVal(error, "actual", actual)
+    assert.include(error.message, "duplicate")
+  })
 })
 
 // each

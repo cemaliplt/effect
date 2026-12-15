@@ -17,7 +17,7 @@ import {
 } from "effect"
 import * as SchemaTransformation from "effect/SchemaTransformation"
 import { TestClock, TestSchema } from "effect/testing"
-import { AssertionError } from "node:assert"
+import { AssertionError } from "effect/testing/Assert"
 import { withIgnoredProperties } from "../utils/structFields.ts"
 
 describe("TestSchema", () => {
@@ -227,7 +227,7 @@ describe("TestSchema", () => {
           assert.instanceOf(error, AssertionError)
           assert.deepStrictEqual(error.actual, Result.succeed("value"))
           assert.deepStrictEqual(error.expected, Result.succeed(undefined))
-          assert.strictEqual(error.operator, "deepStrictEqual")
+          assert.strictEqual(error.operator, "equals")
         })
         await testAssert.throwsAsync(() => assertions.fail("value", "wrong message"), (error) => {
           assert.instanceOf(error, AssertionError)

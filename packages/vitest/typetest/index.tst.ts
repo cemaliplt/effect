@@ -1,7 +1,13 @@
-import { it, layer, makeMethods, type TestContext } from "@effect/vitest"
+import { Assert, it, layer, makeMethods, type TestContext } from "@effect/vitest"
 import { Context, Effect, Layer, Schema } from "effect"
 import * as Arbitrary from "effect/Arbitrary"
 import { describe, expect, test } from "tstyche"
+
+test("Assert preserves narrowing through the Vitest entry point", () => {
+  const value: unknown = "hello"
+  Assert.isString(value)
+  expect(value).type.toBe<string>()
+})
 
 class Foo extends Context.Service<Foo, "foo">()("Foo") {}
 class Bar extends Context.Service<Bar, "bar">()("Bar") {}

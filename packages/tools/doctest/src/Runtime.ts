@@ -2,9 +2,9 @@
  * @since 4.0.0
  */
 
-import * as Equal from "effect/Equal"
-import * as assert from "node:assert"
-import { test as vitest } from "vitest"
+// oxlint-disable-next-line effect/no-import-from-barrel-package -- test is only exported from the package root
+import { test as vitest } from "@effect/vitest"
+import * as Assert from "effect/testing/Assert"
 
 /**
  * Asserts that two values are equal using Effect's equality semantics.
@@ -12,12 +12,7 @@ import { test as vitest } from "vitest"
  * @category testing
  * @since 4.0.0
  */
-export const assertEquals = <A>(actual: A, expected: A): void => {
-  if (!Equal.equals(actual, expected)) {
-    assert.deepStrictEqual(actual, expected)
-    assert.fail("Expected values to be Equal.equals")
-  }
-}
+export const assertEquals: <A>(actual: A, expected: A) => void = Assert.equals
 
 /**
  * Registers a documentation snippet as a test.

@@ -56,6 +56,51 @@ Both `layer` and `it.layer` accept `{ concurrent: false }` to serialize a named 
 
 In concurrent tests, use the callback's `ctx.expect` so snapshots and assertion counts belong to the right test.
 
+## Effect assertions
+
+Use `Assert` in plain tests and Effect tests. It is the same namespace exported by `effect/testing`.
+
+```ts
+import { Assert, it } from "@effect/vitest"
+import { Effect, Option } from "effect"
+
+it("finds the selected item", () => {
+  const selected = Option.some({ id: 1 })
+  Assert.isSome(selected)
+  Assert.strictEquals(selected.value.id, 1)
+})
+
+it.effect("fails with the expected error", () =>
+  Effect.gen(function*() {
+    const exit = yield* Effect.exit(Effect.fail("missing"))
+    Assert.exitFail(exit, "missing")
+  }))
+```
+
+`Assert.equals` uses Effect equality and accepts a custom `Equivalence`. Use `Assert.strictEquals` for
+`Object.is` comparisons. The existing Node deep equality helpers remain available from `@effect/vitest/utils`.
+
+When an assertion escapes an `it`, `test`, `beforeEach` or `beforeAll` callback registered through
+`@effect/vitest`, Vitest receives a copy with redacted, formatted values for its diff. This also applies
+to hooks registered on an extended test fixture. A caught `Assert.AssertionError` retains the original values.
+Import the test registration functions from `@effect/vitest` to use this reporting behavior. Vitest's
+`assert` and `expect` remain available. `Assert` calls do not count toward `expect.assertions`.
+
+### Existing assertion helpers
+
+Imports from `@effect/vitest/utils` continue to work. Helpers with an `Assert` equivalent are deprecated.
+The compatibility helpers keep their existing narrowing signatures and return values.
+Failures now throw `Assert.AssertionError`. This includes `deepStrictEqual` and `notDeepStrictEqual`,
+which keep Node's comparison rules. Check `error.operator` for `"equals"` or `"notEquals"` if you
+previously matched Node's error text.
+
+- `assertSome`, `assertSuccess`, `assertFailure`, `assertExitSuccess`, and `assertExitFailure` use Effect equality.
+  For example, `assertSome(Option.some(-0), 0)` passes. Use `deepStrictEqual` on the whole value for Node's comparison rules.
+- `assertMatch` starts each search at index zero and leaves the regular expression's `lastIndex` unchanged.
+- `throws` and `throwsAsync` still accept an expected error instance. `throwsAsync` also accepts synchronous throws.
+  The helpers compare error instances with Node deep equality. `Assert.throws` and `Assert.rejects` compare instances
+  with Effect equality. Pass a class to narrow the returned error or a validator to check selected fields.
+
 ## Overview
 
 The main entry point is the following import:

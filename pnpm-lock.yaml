@@ -1355,13 +1355,13 @@ importers:
 
   packages/tools/doctest:
     dependencies:
+      '@effect/vitest':
+        specifier: workspace:^
+        version: link:../../vitest
       rolldown:
         specifier: ^1.3.4
         version: 1.3.4
     devDependencies:
-      '@effect/vitest':
-        specifier: workspace:^
-        version: link:../../vitest
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11

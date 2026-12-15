@@ -8,17 +8,48 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
+import * as Formatter from "effect/Formatter"
 import { constVoid, flow, pipe } from "effect/Function"
 import * as Layer from "effect/Layer"
+import * as Predicate from "effect/Predicate"
 import * as Schedule from "effect/Schedule"
 import type * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
+import { AssertionError } from "effect/testing/Assert"
 import * as TestClock from "effect/testing/TestClock"
 import * as TestConsole from "effect/testing/TestConsole"
 import * as V from "vitest"
 import type * as Vitest from "../index.ts"
 
 const getCurrentSuite = V.TestRunner.getCurrentSuite
+
+// Vitest formats and mutates actual, expected and cause before calling toJSON.
+// Give it a sanitized copy with no toJSON method, so its computed diff survives.
+const reportedError = (error: AssertionError): Error => {
+  const copy = Object.assign(new Error(error.message), error.toJSON(), { name: error.name })
+  // JSON drops undefined properties and loses Map, Set and non-finite numbers.
+  // Format the originals only for display, keeping redaction and the encoded cause.
+  if (Object.hasOwn(error, "actual") && Object.hasOwn(error, "expected")) {
+    Object.assign(copy, {
+      actual: Fiber.isFiber(error.actual) ? copy.actual : Formatter.format(error.actual, { space: 2 }),
+      expected: Fiber.isFiber(error.expected) ? copy.expected : Formatter.format(error.expected, { space: 2 })
+    })
+  }
+  return copy
+}
+
+const reportedCause = (cause: Cause.Cause<unknown>): Cause.Cause<unknown> => {
+  const reasons = cause.reasons.map((reason) => {
+    if (Cause.isDieReason(reason) && reason.defect instanceof AssertionError) {
+      return Cause.makeDieReason(reportedError(reason.defect)).annotate(Cause.reasonAnnotations(reason))
+    }
+    if (Cause.isFailReason(reason) && reason.error instanceof AssertionError) {
+      return Cause.makeFailReason(reportedError(reason.error)).annotate(Cause.reasonAnnotations(reason))
+    }
+    return reason
+  })
+  return reasons.some((reason, i) => reason !== cause.reasons[i]) ? Cause.fromReasons(reasons) : cause
+}
 
 const runPromise = <E, A>(
   effect: Effect.Effect<A, E>,
@@ -32,10 +63,12 @@ const runPromise = <E, A>(
       Effect.gen(function*() {
         const exit = yield* Effect.exit(restore(effect))
         if (Exit.isFailure(exit)) {
-          const errors = Cause.prettyErrors(exit.cause)
+          const cause = reportedCause(exit.cause)
+          const errors = Cause.prettyErrors(cause)
           for (let i = 0; i < errors.length; i++) {
             yield* Effect.logError(errors[i])
           }
+          return yield* Effect.failCause(cause)
         }
         return yield* exit
       })
@@ -108,14 +141,14 @@ const makeArbitrary = (arbitraries: Arbitraries): Arbitrary.Arbitrary<any> =>
 const normalizeProperty = <A, E, R>(
   property: (value: A) => boolean | Effect.Effect<boolean, E, R>,
   value: A
-): Effect.Effect<boolean, E | Cause.Cause<E>, R> =>
+): Effect.Effect<boolean, E | Cause.Cause<unknown>, R> =>
   Effect.catchCause(
     Effect.suspend(() => {
       const output = property(value)
       return Effect.isEffect(output) ? output : Effect.succeed(output)
     }),
-    (cause): Effect.Effect<never, E | Cause.Cause<E>> =>
-      Cause.hasInterrupts(cause) ? Effect.failCause(cause) : Effect.fail(cause)
+    (cause): Effect.Effect<never, E | Cause.Cause<unknown>> =>
+      Cause.hasInterrupts(cause) ? Effect.failCause(cause) : Effect.fail(reportedCause(cause))
   )
 
 const runCheck = <A, E>(
@@ -176,7 +209,7 @@ export const beforeAll: typeof V.beforeAll = (fn, timeout) => {
   // with this hook's timeout.
   V.beforeAll(() => () => dispose(), timeout)
   V.beforeAll(
-    runHook(fn, (_, effect, scope) => {
+    runHook(withReporting(fn), (_, effect, scope) => {
       const fiber = Effect.runFork(effect)
       // Interrupting a setup that Vitest stopped waiting for awaits its release.
       dispose = () => runPromise(Effect.andThen(Fiber.interrupt(fiber), Scope.close(scope, Exit.void)))
@@ -189,27 +222,69 @@ export const beforeAll: typeof V.beforeAll = (fn, timeout) => {
 /** @internal */
 export const beforeEach: typeof V.beforeEach = (fn, timeout) =>
   V.beforeEach(
-    runHook(fn, ([ctx], effect, scope) =>
+    runHook(withReporting(fn), ([ctx], effect, scope) =>
       // The scope closes when Vitest runs the hook's cleanup after the test,
       // and the next test waits for it even if that cleanup times out.
       runTest(ctx)(effect).then(() => () => settleOnAbort(ctx, closeHookScope(scope)))),
     timeout
   )
 
-const makeItProxy = <Methods extends object, ExtraContext>(
-  it: V.TestAPI<ExtraContext>,
+const reportFailure = (error: unknown): never => {
+  throw error instanceof AssertionError ? reportedError(error) : error
+}
+
+// Plain callbacks do not go through runPromise. Preserve their fixture
+// declarations and synchronous return behavior.
+const withReporting = <Args extends Array<any>>(fn: (...args: Args) => unknown) =>
+  withFixturesOf(fn, function(this: unknown, ...args: Args) {
+    try {
+      const result = fn.apply(this, args)
+      return Predicate.isPromiseLike(result) ? Promise.resolve(result).catch(reportFailure) : result
+    } catch (error) {
+      return reportFailure(error)
+    }
+  })
+
+const makeItProxy = <Test extends Function, Methods extends object>(
+  it: Test,
   overrides: Methods
-): Methods & V.TestAPI<ExtraContext> =>
-  new Proxy(it as Methods & V.TestAPI<ExtraContext>, {
+): Methods & Test =>
+  new Proxy(it as Methods & Test, {
     apply(target, thisArg, argArray) {
+      const index = typeof argArray[1] === "function" ? 1 : 2
+      if (typeof argArray[index] === "function") argArray[index] = withReporting(argArray[index])
       return Reflect.apply(target, thisArg, argArray)
     },
     get(target, property, receiver) {
       if (Object.hasOwn(overrides, property)) {
         return Reflect.get(overrides, property)
       }
-      // do not bind: binding would strip vitest's static helpers (e.g. `describe.each`)
-      return Reflect.get(target, property, receiver)
+      const value = Reflect.get(target, property, receiver)
+      if (typeof value !== "function") return value
+      switch (property) {
+        case "concurrent":
+        case "only":
+        case "skip":
+        case "todo":
+        case "fails":
+          return makeItProxy(value, {})
+        case "beforeAll":
+        case "beforeEach":
+        case "afterAll":
+        case "afterEach":
+        case "aroundAll":
+        case "aroundEach":
+          return (fn: (...args: Array<any>) => unknown, timeout?: number) =>
+            value.call(target, withReporting(fn), timeout)
+        case "each":
+        case "for":
+        case "skipIf":
+        case "runIf":
+        case "extend":
+          return (...args: Array<unknown>) => makeItProxy(value.apply(target, args), {})
+        default:
+          return value
+      }
     }
   })
 
@@ -519,6 +594,9 @@ export const makeMethods = <ExtraContext>(it: V.TestAPI<ExtraContext>): Vitest.V
 
 /** @internal */
 export const it = makeMethods(V.it)
+
+/** @internal */
+export const test: typeof V.test = makeItProxy(V.test, {})
 
 /** @internal */
 export const {
